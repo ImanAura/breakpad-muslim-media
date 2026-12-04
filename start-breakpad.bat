@@ -5,6 +5,8 @@ rem Double-click to start Breakpad and open it in your browser (Windows).
 rem Keep this window open while you use Breakpad; close it to stop Breakpad.
 cd /d "%~dp0backend"
 set "URL=http://localhost:8000"
+rem Started from PowerShell 7, Windows PowerShell would inherit its module path and fail to load: use its own.
+set "PSModulePath="
 
 powershell -NoProfile -Command "try { Invoke-WebRequest -UseBasicParsing '%URL%/api/config' -TimeoutSec 2 | Out-Null; exit 0 } catch { exit 1 }" >nul 2>nul
 if not errorlevel 1 (
