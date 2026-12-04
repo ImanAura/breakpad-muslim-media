@@ -1,0 +1,15 @@
+# Run Breakpad on your own computer:  docker compose up -d   then open http://localhost:8000
+# Optional settings (API keys etc.): copy backend/.env.example to backend/.env first.
+services:
+  breakpad:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"   # only this computer can open it
+    env_file:
+      - path: backend/.env
+        required: false
+    volumes:
+      - breakpad-data:/data
+volumes:
+  breakpad-data:

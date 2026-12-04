@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  run-from-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - name: Install (exactly the locked versions)
+        working-directory: backend
+        run: uv sync --frozen
+      - name: Start Breakpad with no settings and check its pages
+        working-directory: backend
+        run: |
+          uv run uvicorn breakpad.main:app --port 8000 > ../server.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:8000/api/config && break; sleep 2; done
+          for path in / /about /api/config /api/feed /robots.txt /llms.txt /sitemap.xml /manifest.webmanifest; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:8000$path")
+            echo "$path -> $code"
+            [ "$code" = 200 ] || { cat ../server.log; exit 1; }
+          done
+      - name: Server log
+        if: always()
+        run: tail -n 50 server.log || true
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the image
+        run: docker build -t breakpad .
+      - name: Run it and check it answers
+        run: |
+          docker run -d --name bp -p 127.0.0.1:8000:8000 breakpad
+          for i in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:8000/api/config && break; sleep 2; done
+          curl -sf -o /dev/null http://127.0.0.1:8000/ && echo "home page OK"
+          [ "$(docker exec bp id -u)" != 0 ] && echo "runs as a non-root user"
+      - name: Container log
+        if: always()
+        run: docker logs bp 2>&1 | tail -n 50 || true

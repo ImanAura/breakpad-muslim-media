@@ -1,0 +1,10 @@
+.git
+.github
+.claude
+backups
+HOSTING-PRIVATE.md
+backend/.venv
+backend/data
+backend/.env
+backend/run-sandboxed.sh
+**/__pycache__
