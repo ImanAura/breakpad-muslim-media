@@ -87,7 +87,8 @@ jobs:
           $again = Get-Content again.log -Raw
           $again
           if (-not ($again -match 'already running')) { exit 1 }
-          taskkill /F /T /PID $p.Id | Out-Null
+          taskkill /F /T /PID $p.Id 2>&1 | Out-Null  # some children may have exited already
+          exit 0
       - name: Stop Breakpad and show the starter's output
         if: always()
         shell: bash
