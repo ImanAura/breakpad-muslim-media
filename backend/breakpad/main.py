@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
+import sys
 import time
 from contextlib import asynccontextmanager
 
@@ -29,10 +30,12 @@ def _name_process() -> None:
         setproctitle.setproctitle("breakpad (news site server)")
     except ImportError:
         pass
+    if not sys.platform.startswith("linux"):
+        return  # prctl is Linux-only (on Windows ctypes.CDLL(None) even raises TypeError)
     try:
         import ctypes
         ctypes.CDLL(None).prctl(15, b"breakpad", 0, 0, 0)  # PR_SET_NAME: the short name task managers show
-    except (OSError, AttributeError):
+    except (OSError, AttributeError, TypeError):
         pass
 
 
