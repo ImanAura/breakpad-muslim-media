@@ -35,7 +35,7 @@ FRONTEND_DIR = Path(os.getenv("FRONTEND_DIR", str(BACKEND_DIR.parent / "frontend
 
 PUBLIC_URL = os.getenv("PUBLIC_URL", "http://localhost:8000").rstrip("/")
 # Where the open-source code lives (linked from the About page and llms.txt)
-SOURCE_URL = os.getenv("SOURCE_URL", "https://github.com/ImanAura/breakpad-muslim-news").strip()
+SOURCE_URL = os.getenv("SOURCE_URL", "https://github.com/ImanAura/breakpad-muslim-media").strip()
 HTTPS = PUBLIC_URL.startswith("https://")
 SITE_NAME = "Breakpad"
 

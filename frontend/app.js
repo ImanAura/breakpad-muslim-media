@@ -803,7 +803,7 @@ async function renderSettings(focusAbout) {
     const pg = h("div", { class: "page" }, h("h1", null, "About Breakpad"),
       h("p", { class: "sub" }, "A calm, free news reader. Only what truly matters, ranked by importance — never by likes or views. No accounts, no ads, no tracking."),
       about,
-      h("p", { class: "foot-links" }, h("a", { href: "/settings" }, "Settings"), h("a", { href: "/topic/world" }, "World news"), h("a", { href: "/sitemap.xml" }, "Sitemap"), h("a", { href: "https://github.com/ImanAura/breakpad-muslim-news", target: "_blank", rel: "noopener" }, "Source code")));
+      h("p", { class: "foot-links" }, h("a", { href: "/settings" }, "Settings"), h("a", { href: "/topic/world" }, "World news"), h("a", { href: "/sitemap.xml" }, "Sitemap"), h("a", { href: "https://github.com/ImanAura/breakpad-muslim-media", target: "_blank", rel: "noopener" }, "Source code")));
     about.querySelector("details").open = true;
     view.replaceChildren(pg);
   }

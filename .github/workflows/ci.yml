@@ -15,6 +15,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
+        with:
+          prune-cache: false
       - name: Install (exactly the locked versions)
         working-directory: backend
         run: uv sync --frozen
@@ -22,15 +24,19 @@ jobs:
         working-directory: backend
         run: |
           uv run uvicorn breakpad.main:app --port 8000 > ../server.log 2>&1 &
+          echo $! > ../server.pid
           for i in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:8000/api/config && break; sleep 2; done
           for path in / /about /api/config /api/feed /robots.txt /llms.txt /sitemap.xml /manifest.webmanifest; do
             code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:8000$path")
             echo "$path -> $code"
             [ "$code" = 200 ] || { cat ../server.log; exit 1; }
           done
-      - name: Server log
+      - name: Stop Breakpad and show its log
         if: always()
-        run: tail -n 50 server.log || true
+        run: |
+          kill "$(cat server.pid)" 2>/dev/null || true
+          pkill -f "[u]vicorn breakpad.main:app" || true
+          tail -n 50 server.log || true
 
   docker:
     runs-on: ubuntu-latest

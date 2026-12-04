@@ -1,7 +1,7 @@
 [project]
 name = "breakpad"
 version = "0.1.0"
-description = "Breakpad: calm, ad-free world news for Muslims, without social media"
+description = "Breakpad Muslim Media: calm, ad-free world news for Muslims, without social media"
 authors = [
     { name = "ImanAura Studio" }
 ]

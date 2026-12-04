@@ -1,8 +1,8 @@
-# Breakpad: calm world news for Muslims, without social media
+# Breakpad Muslim Media: calm world news for Muslims, without social media
 
 [![Breakpad: only what truly matters, right now. World, AI, Tech, Science, Markets, Islam](frontend/icons/og.png)](https://breakpad.imanaura.com)
 
-**Breakpad is a free, open-source news reader for Muslims who have left social media**, or never wanted it, but
+**Breakpad Muslim Media (Breakpad for short) is a free, open-source news reader for Muslims who have left social media**, or never wanted it, but
 still want to know what is happening in the world. It replaces Facebook, Instagram, YouTube and TikTok feeds
 with one calm page:
 
@@ -49,12 +49,12 @@ Works on Windows, macOS and Linux. You need **uv**, a free tool that also instal
 1. Install uv (once):
    - Windows (PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
    - macOS or Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`
-2. Download Breakpad: `git clone https://github.com/ImanAura/breakpad-muslim-news.git`
+2. Download Breakpad: `git clone https://github.com/ImanAura/breakpad-muslim-media.git`
    (or click the green **Code** button above, then **Download ZIP**, and unzip it).
 3. Start it:
 
    ```bash
-   cd breakpad-muslim-news/backend
+   cd breakpad-muslim-media/backend
    uv run uvicorn breakpad.main:app --port 8000
    ```
 
@@ -67,8 +67,8 @@ Ctrl+C in that window.
 ### Or with Docker
 
 ```bash
-git clone https://github.com/ImanAura/breakpad-muslim-news.git
-cd breakpad-muslim-news
+git clone https://github.com/ImanAura/breakpad-muslim-media.git
+cd breakpad-muslim-media
 docker compose up -d
 ```
 

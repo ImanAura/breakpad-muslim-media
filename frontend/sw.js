@@ -1,5 +1,5 @@
 // Breakpad service worker: app shell cache, network-first API with offline fallback. No push notifications.
-const VERSION = "bp-v11";
+const VERSION = "bp-v12";
 const SHELL = ["/", "/styles.css", "/app.js", "/manifest.webmanifest", "/icons/icon-192.png?v=2", "/icons/icon-512.png?v=2"];
 
 self.addEventListener("install", (e) => {
