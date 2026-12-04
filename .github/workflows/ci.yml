@@ -68,6 +68,7 @@ jobs:
           ./start-breakpad.sh | grep "already running"
       - name: Start with start-breakpad.bat
         if: runner.os == 'Windows'
+        timeout-minutes: 20
         shell: pwsh
         run: |
           $p = Start-Process cmd.exe -ArgumentList '/c', 'start-breakpad.bat < NUL > starter.log 2>&1' -PassThru -WindowStyle Hidden
@@ -80,7 +81,10 @@ jobs:
           $code = (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8000/).StatusCode
           "home page -> $code"
           if ($code -ne 200) { Get-Content starter.log; exit 1 }
-          $again = cmd.exe /c 'start-breakpad.bat < NUL'
+          # Write to a file, not a pipe: the browser the starter opens would hold a pipe open.
+          $q = Start-Process cmd.exe -ArgumentList '/c', 'start-breakpad.bat < NUL > again.log 2>&1' -PassThru -WindowStyle Hidden
+          if (-not $q.WaitForExit(120000)) { "The second start did not finish."; exit 1 }
+          $again = Get-Content again.log -Raw
           $again
           if (-not ($again -match 'already running')) { exit 1 }
           taskkill /F /T /PID $p.Id | Out-Null
