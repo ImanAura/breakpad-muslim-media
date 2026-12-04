@@ -1,0 +1,44 @@
+name: Suggest a trusted source
+description: A news outlet, scholar, institute or YouTube channel Breakpad should read.
+labels: [source]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Name
+      placeholder: e.g. Yaqeen Institute
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Website, RSS feed or YouTube channel link
+    validations:
+      required: true
+  - type: dropdown
+    id: topic
+    attributes:
+      label: Topic
+      options:
+        - World
+        - Islam
+        - AI
+        - Tech
+        - Science
+        - Business or money
+        - Health
+        - Climate
+        - Space
+        - Culture & education
+        - Opportunity (scholarships, fellowships, jobs)
+        - Mind & philosophy
+        - Your country (regional news)
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is it trustworthy?
+      description: Who runs it, and why its reporting or teaching is reliable and calm (no gossip, rage bait or sectarian debate).
+    validations:
+      required: true

@@ -26,7 +26,7 @@ jobs:
           uv run uvicorn breakpad.main:app --port 8000 > ../server.log 2>&1 &
           echo $! > ../server.pid
           for i in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:8000/api/config && break; sleep 2; done
-          for path in / /about /api/config /api/feed /robots.txt /llms.txt /sitemap.xml /manifest.webmanifest; do
+          for path in / /about /gift /settings /api/config /api/feed /robots.txt /llms.txt /sitemap.xml /manifest.webmanifest /icons/gift-btc-qr.svg; do
             code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:8000$path")
             echo "$path -> $code"
             [ "$code" = 200 ] || { cat ../server.log; exit 1; }
@@ -37,6 +37,54 @@ jobs:
           kill "$(cat server.pid)" 2>/dev/null || true
           pkill -f "[u]vicorn breakpad.main:app" || true
           tail -n 50 server.log || true
+
+  starters:
+    # What a new user does: download, then double-click the starter. No uv or Python set up in advance.
+    name: starter (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Start with start-breakpad.sh / .command
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then starter=./start-breakpad.command; else starter=./start-breakpad.sh; fi
+          [ -x "$starter" ] || { echo "$starter is not executable"; exit 1; }
+          "$starter" > starter.log 2>&1 < /dev/null &
+          for i in $(seq 1 300); do curl -sf -o /dev/null http://127.0.0.1:8000/api/config && break; sleep 2; done
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/)
+          echo "home page -> $code"; [ "$code" = 200 ] || { cat starter.log; exit 1; }
+          grep -q "Breakpad is open at" starter.log || { sleep 5; grep -q "Breakpad is open at" starter.log; } || { cat starter.log; exit 1; }
+          ./start-breakpad.sh | grep "already running"
+      - name: Start with start-breakpad.bat
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process cmd.exe -ArgumentList '/c', 'start-breakpad.bat < NUL > starter.log 2>&1' -PassThru -WindowStyle Hidden
+          $ok = $false
+          for ($i = 0; $i -lt 300; $i++) {
+            try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8000/api/config -TimeoutSec 2 | Out-Null; $ok = $true; break } catch { Start-Sleep -Seconds 2 }
+          }
+          if (-not $ok) { Get-Content starter.log; exit 1 }
+          $code = (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8000/).StatusCode
+          "home page -> $code"
+          if ($code -ne 200) { Get-Content starter.log; exit 1 }
+          $again = cmd.exe /c 'start-breakpad.bat < NUL'
+          $again
+          if (-not ($again -match 'already running')) { exit 1 }
+          taskkill /F /T /PID $p.Id | Out-Null
+      - name: Stop Breakpad and show the starter's output
+        if: always()
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then taskkill //F //IM uvicorn.exe 2>/dev/null || true; taskkill //F //IM python.exe 2>/dev/null || true
+          else pkill -f "[u]vicorn breakpad.main:app" || true; fi
+          tail -n 40 starter.log || true
 
   docker:
     runs-on: ubuntu-latest

@@ -563,6 +563,17 @@ async def get_spiritual(city: str = Query("Dhaka", max_length=60), country: str 
     return public(hit, 600, 1800)
 
 
+@router.get("/verse")
+async def get_verse(i: int = Query(0, ge=0, le=9999)):
+    """One verse from the reflection list, by its place in the list. The app picks a different one each visit."""
+    n = len(spiritual.VERSES)
+    try:
+        ayah = await spiritual.verse(spiritual.VERSES[i % n])
+    except Exception:
+        raise HTTPException(503, "The Quran service is unavailable right now") from None
+    return public({"ayah": ayah, "i": i % n, "count": n}, 86400, 86400)
+
+
 @router.get("/status")
 def status():
     """Which sources are working, by name only: the Settings page lists them. No times, counts or error details,

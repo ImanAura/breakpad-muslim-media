@@ -32,7 +32,7 @@ METHODS = {1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 2
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
-async def _verse(key: str) -> dict | None:
+async def verse(key: str) -> dict | None:
     cached = db.kv_get(f"ayah:{key}")
     if cached:
         return cached
@@ -154,7 +154,7 @@ async def daily(city: str, country: str, method: int, school: int, date: str | N
 
     doy = today.toordinal()
     try:
-        out["ayah"] = await _verse(VERSES[doy % len(VERSES)])
+        out["ayah"] = await verse(VERSES[doy % len(VERSES)])
     except Exception as e:
         log.warning("verse failed: %s", e)
         out["ayah"] = None

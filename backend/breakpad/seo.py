@@ -269,6 +269,8 @@ STATIC_PAGES = {
     "search": ("Search the news", "Search every story Breakpad has collected in the last two weeks."),
     "saved": ("Saved stories", "Stories you saved on this device."),
     "settings": ("Settings", "Topics, your location, prayer times and how Breakpad works."),
+    "gift": ("Gift some BTC to the creator of Breakpad", "Breakpad is free, with no ads and no tracking. You can send "
+             "a gift in Bitcoin to its creator: 1H9MwsSpAH4v6bdVNYSZuWafac5EZD3DkY (Bitcoin network only)."),
 }
 
 

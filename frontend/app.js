@@ -45,6 +45,9 @@ const I = {
   down: P('<path d="m6 9 6 6 6-6"/>'),
   filter: P('<path d="M4 6h16M7 12h10M10 18h4"/>'),
   pin: P('<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
+  gift: P('<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v9H5v-9"/><path d="M12 8S10.5 3 8 3a2.5 2.5 0 0 0 0 5M12 8s1.5-5 4-5a2.5 2.5 0 0 1 0 5"/>'),
+  copy: P('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>'),
+  check: P('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
 };
 const ic = (n) => { const s = h("span", { class: "i", style: { display: "contents" } }); s.innerHTML = I[n] || ""; return s; };
 
@@ -77,7 +80,12 @@ const S = {
 };
 // v8: Islam and Philosophy became Spirituality; old follows and mutes carry over.
 for (const k of ["mute", "follow"]) S.prefs[k] = [...new Set(S.prefs[k].map(topicOf))];
-const prayerPrefs = () => Object.assign({ city: "Dhaka", country: "Bangladesh", method: 1, school: 1, lang: "both" }, store.get("bp.prayer", {}));
+const prayerPrefs = () => {
+  const saved = store.get("bp.prayer", {});
+  const p = Object.assign({ city: "Dhaka", country: "Bangladesh", method: 1, school: 1, lang: "en" }, saved);
+  if (!saved.langSet) p.lang = "en"; // English (Saheeh International) unless the reader picked another in Settings
+  return p;
+};
 
 /* ------------------------------------------------------------------ location (kept on this device only) */
 // Countries Breakpad knows (same list as the server's "Your country") and their currency.
@@ -276,7 +284,7 @@ function parse(url = location.href) {
   }
   if ((m = p.match(/^\/story\/(\d+)(?:\/[\w-]*)?$/))) return { name: "story", id: +m[1] };
   if (p === "/search") return { name: "search", q: q.get("q") || "" };
-  if (["/catchup", "/pulse", "/saved", "/settings", "/about"].includes(p)) return { name: p.slice(1) };
+  if (["/catchup", "/pulse", "/saved", "/settings", "/about", "/gift"].includes(p)) return { name: p.slice(1) };
   return { name: "notfound" };
 }
 function feedUrl({ cat = null, sort = "top", f = "", type = "all" } = {}) {
@@ -349,6 +357,7 @@ async function render(isPop = false) {
   if (r.name === "pulse") { setNav("pulse"); return renderPulse(); }
   if (r.name === "search") { setNav("search"); return renderSearch(r.q); }
   if (r.name === "saved") { setNav("saved"); return renderSaved(); }
+  if (r.name === "gift") { setNav("gift"); return renderGift(); }
   if (r.name === "settings" || r.name === "about") {
     setNav("settings");
     await renderSettings(r.name === "about");
@@ -587,18 +596,17 @@ function todayCard(cls) {
     } else {
       parts.push(h("p", { class: "cite" }, "Prayer times are unavailable right now (the prayer-time service is down). ", h("a", { href: "/settings#prayer", style: { color: "var(--sage)" } }, "Check your city")));
     }
-    if (p.auto) {
+    const typed = store.get("bp.prayer", null);
+    if (!geoPrefs()?.cc && !(typed && !typed.auto)) {
+      // No location from the connection (for example Breakpad running on your own computer) and no city typed yet.
+      parts.push(h("p", { class: "cite" }, `Showing times for ${p.city}. `,
+        h("a", { href: "/settings#prayer", style: { color: "var(--sage)" } }, "Set your city"), " to see your own prayer times."));
+    } else if (p.auto) {
       // An IP address only roughly says where someone is (often just the country's main city): say so, offer a fix.
       parts.push(h("p", { class: "cite" }, `Times for ${p.city}, from your internet connection. `,
         h("a", { href: "/settings#prayer", style: { color: "var(--sage)" } }, "Change city")));
     }
-    if (d.ayah) {
-      parts.push(h("details", null, h("summary", null, ic("book"), "Verse of the day", h("span", { class: "ref" }, d.ayah.ref)),
-        h("p", { class: "ar", lang: "ar" }, d.ayah.arabic),
-        lang !== "bn" ? h("p", { class: "tr" }, d.ayah.en) : null,
-        lang !== "en" && d.ayah.bn ? h("p", { class: "tr bn", lang: "bn" }, d.ayah.bn) : null,
-        h("p", { class: "cite" }, `${d.ayah.surah} ${d.ayah.key}${d.ayah.translation ? " · " + d.ayah.translation : ""}`)));
-    }
+    parts.push(verseBox(lang, d.ayah));
     if (d.hadith) {
       parts.push(h("details", null, h("summary", null, ic("quote"), "Hadith", h("span", { class: "ref" }, d.hadith.ref)),
         lang !== "bn" ? h("p", { class: "tr" }, d.hadith.en) : null,
@@ -607,6 +615,57 @@ function todayCard(cls) {
     box.replaceChildren(...parts);
   }).catch(() => box.append(h("p", { class: "cite" }, "Prayer times couldn't load. ", h("a", { href: "/settings", style: { color: "var(--sage)" } }, "Check your city"))));
   return box;
+}
+
+// The verse: open by default, a different one each time Breakpad is opened, and another one on request.
+// Verses come in a shuffled order and none repeats until all have been shown.
+const VERSE_COUNT_DEFAULT = 61;
+function nextVerse() {
+  const count = store.get("bp.verseCount", VERSE_COUNT_DEFAULT);
+  let seen = store.get("bp.verseSeen", []).filter((x) => Number.isInteger(x) && x >= 0 && x < count);
+  if (seen.length >= count) seen = seen.slice(-1); // all shown: start again, but not with the one just read
+  const left = [];
+  for (let i = 0; i < count; i++) if (!seen.includes(i)) left.push(i);
+  const i = left[Math.floor(Math.random() * left.length)];
+  store.set("bp.verseSeen", [...seen, i]);
+  try { sessionStorage.setItem("bp.verse", String(i)); } catch { /* private mode */ }
+  return i;
+}
+function visitVerse() {
+  try { const v = sessionStorage.getItem("bp.verse"); if (v !== null && /^\d+$/.test(v)) return +v; } catch { /* blocked */ }
+  return nextVerse(); // a new visit (new tab or app start): a new verse
+}
+function verseBox(lang, fallback) {
+  const ref = h("span", { class: "ref" });
+  const body = h("div", { class: "verse-body", "aria-live": "polite" });
+  const more = h("button", { class: "verse-more", type: "button" }, ic("refresh"), h("span", null, "Another verse"));
+  const show = (a) => {
+    ref.textContent = a.ref;
+    body.replaceChildren(...[
+      h("p", { class: "ar", lang: "ar", dir: "rtl" }, a.arabic),
+      lang !== "bn" ? h("p", { class: "tr" }, a.en) : null,
+      lang !== "en" && a.bn ? h("p", { class: "tr bn", lang: "bn" }, a.bn) : null,
+      h("p", { class: "cite" }, h("a", { href: a.url, target: "_blank", rel: "noopener" }, `${a.surah} ${a.key}`),
+        a.translation && lang !== "bn" ? ` · ${a.translation}` : "")].filter(Boolean));
+  };
+  const load = (i) => api(`/verse?i=${i}`).then((d) => {
+    store.set("bp.verseCount", d.count);
+    show(d.ayah);
+    return true;
+  });
+  if (fallback) show(fallback);
+  else body.append(h("p", { class: "cite" }, "Loading a verse…"));
+  load(visitVerse()).catch(() => { if (!fallback) body.replaceChildren(h("p", { class: "cite" }, "The verse couldn't load right now.")); });
+  more.onclick = () => {
+    more.disabled = true; more.classList.add("spin");
+    body.classList.add("fade");
+    load(nextVerse())
+      .catch(() => toast("Couldn't load another verse. Try again in a moment."))
+      .finally(() => { more.disabled = false; more.classList.remove("spin"); body.classList.remove("fade"); });
+  };
+  return h("details", { class: "verse", open: "" },
+    h("summary", null, ic("book"), "Verse of the day", ref),
+    body, h("div", { class: "verse-foot" }, more));
 }
 
 /* ------------------------------------------------------------------ markets */
@@ -695,6 +754,60 @@ async function renderSearch(q) {
   } catch (e) { list.replaceChildren(h("div", { class: "empty" }, h("h3", null, "Couldn't search"), h("p", null, e.message))); }
 }
 
+/* ------------------------------------------------------------------ gift the creator */
+// The creator's Bitcoin address. Checked: valid mainnet address (Base58Check), and the QR code in
+// /icons/gift-btc-qr.svg decodes to exactly "bitcoin:" + this address.
+const BTC_ADDRESS = "1H9MwsSpAH4v6bdVNYSZuWafac5EZD3DkY";
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* older browsers: select and copy */ }
+  const t = h("textarea", { readonly: "", style: { position: "fixed", opacity: "0" } }, text);
+  document.body.append(t); t.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch { ok = false; }
+  t.remove();
+  return ok;
+}
+
+function renderGift() {
+  setTitle("Gift some BTC");
+  const label = h("span", null, "Copy address");
+  const icon = h("span", { class: "gift-ico" }, ic("copy"));
+  const copyBtn = h("button", { class: "btn primary gift-copy", type: "button" }, icon, label);
+  copyBtn.onclick = async () => {
+    if (await copyText(BTC_ADDRESS)) {
+      copyBtn.classList.add("done"); icon.replaceChildren(ic("check")); label.textContent = "Copied";
+      toast("Bitcoin address copied");
+      clearTimeout(copyBtn.t);
+      copyBtn.t = setTimeout(() => { copyBtn.classList.remove("done"); icon.replaceChildren(ic("copy")); label.textContent = "Copy address"; }, 2400);
+    } else {
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.selectAllChildren(addr);
+      toast("The address is selected. Copy it with your device's copy command.");
+    }
+  };
+  const addr = h("code", { class: "gift-addr" }, BTC_ADDRESS);
+  const page = h("div", { class: "page gift" },
+    h("section", { class: "gift-hero" },
+      h("div", { class: "gift-orb", "aria-hidden": "true" },
+        h("span", { class: "gift-ring" }), h("span", { class: "gift-ring r2" }), h("span", { class: "gift-ring r3" }),
+        h("span", { class: "gift-coin" }, "₿")),
+      h("h1", null, "Gift the creator"),
+      h("p", { class: "sub" }, "Breakpad is free, with no ads and no tracking, and it will stay that way. If it helps you keep up with the world without social media, you can send a gift in Bitcoin to the person who made it. Jazakallahu khayran.")),
+    h("section", { class: "gift-card" },
+      h("div", { class: "gift-qr" }, h("img", { src: "/icons/gift-btc-qr.svg", alt: "QR code of the Bitcoin address", width: "220", height: "220" })),
+      h("div", { class: "gift-info" },
+        h("span", { class: "gift-label" }, "Bitcoin (BTC) address"),
+        addr,
+        h("div", { class: "gift-actions" }, copyBtn,
+          h("a", { class: "btn", href: `bitcoin:${BTC_ADDRESS}` }, ic("ext"), h("span", null, "Open in wallet"))),
+        h("p", { class: "gift-hint" }, "Scan the code with your wallet app, or copy the address."))),
+    h("ul", { class: "gift-notes" },
+      h("li", null, "Send only Bitcoin (BTC), on the Bitcoin network. Other coins, or Bitcoin sent on another network, cannot be recovered."),
+      h("li", null, "After pasting, check that the address starts with ", h("b", null, "1H9M"), " and ends with ", h("b", null, "DkY"), "."),
+      h("li", null, "Every gift is voluntary. Nothing in Breakpad is locked behind it.")));
+  $("#view").replaceChildren(page);
+}
+
 async function renderSaved() {
   setTitle("Saved");
   const view = $("#view");
@@ -717,7 +830,9 @@ const METHODS = [[1, "Karachi (Univ. of Islamic Sciences)"], [2, "ISNA (North Am
 async function renderSettings(focusAbout) {
   setTitle(focusAbout ? "About" : "Settings");
   const view = $("#view");
-  const page = h("div", { class: "page" }, h("h1", null, "Settings"), h("p", { class: "sub" }, "Everything here stays on this device. Breakpad has no accounts and no tracking."));
+  const page = h("div", { class: "page" }, h("h1", null, "Settings"), h("p", { class: "sub" }, "Everything here stays on this device. Breakpad has no accounts and no tracking."),
+    h("a", { class: "gift-banner", href: "/gift" }, h("span", { class: "gift-mini", "aria-hidden": "true" }, "₿"),
+      h("span", null, h("b", null, "Gift some BTC"), h("small", null, "Breakpad is free. A gift to its creator keeps it going.")), ic("gift")));
 
   // topics
   const topics = h("div");
@@ -744,6 +859,7 @@ async function renderSettings(focusAbout) {
   // location
   const g = geoPrefs() || {};
   const ccSel = h("select", { class: "input", "aria-label": "Your country" },
+    h("option", { value: "", disabled: "", selected: !g.cc }, "Choose your country"),
     Object.keys(CUR).map((cc) => [cc, regionName(cc)]).sort((a, b) => a[1].localeCompare(b[1])).map(([cc, n]) => h("option", { value: cc, selected: g.cc === cc }, n)));
   page.append(h("div", { class: "box", id: "location" }, h("h3", null, "Your location"),
     h("p", null, "Picks Your country, the Pulse region, your currency in Markets and prayer times. Breakpad works it out from your internet connection (IP address, via Cloudflare), never from your device's GPS. It is kept only on this device."),
@@ -752,6 +868,7 @@ async function renderSettings(focusAbout) {
     h("div", { class: "row", style: { flexWrap: "wrap" } },
       h("button", { class: "btn primary small", onclick: () => {
         const cc = ccSel.value;
+        if (!cc) { toast("Choose your country first"); return; }
         store.set("bp.geo", { ...g, cc, country: regionName(cc), auto: false });
         const pr = prayerPrefs();
         if (pr.auto) store.set("bp.prayer", { ...pr, method: methodFor(cc) });
@@ -761,7 +878,8 @@ async function renderSettings(focusAbout) {
         localStorage.removeItem("bp.geo");
         const pr = store.get("bp.prayer", null);
         if (pr) store.set("bp.prayer", { ...pr, auto: true });
-        await detectGeo(true); S.views.clear(); paintSide(); renderSettings(); toast("Location updated from your connection");
+        await detectGeo(true); S.views.clear(); paintSide(); renderSettings();
+        toast(geoPrefs()?.cc ? "Location updated from your connection" : "Your connection gives no location here. Choose your country above.");
       } }, "Detect again"))));
 
   // prayer
@@ -770,7 +888,7 @@ async function renderSettings(focusAbout) {
   const country = h("input", { class: "input", value: /^[A-Z]{2}$/.test(p.country) ? regionName(p.country) : p.country, maxlength: 60, "aria-label": "Country" });
   const method = h("select", { class: "input", "aria-label": "Calculation method" }, METHODS.map(([v, n]) => h("option", { value: v, selected: +p.method === v }, n)));
   const school = h("select", { class: "input", "aria-label": "Asr" }, h("option", { value: 1, selected: +p.school === 1 }, "Hanafi (later Asr)"), h("option", { value: 0, selected: +p.school === 0 }, "Shafi'i, Maliki, Hanbali"));
-  const lang = h("select", { class: "input", "aria-label": "Translation" }, [["both", "English + বাংলা"], ["en", "English"], ["bn", "বাংলা"]].map(([v, n]) => h("option", { value: v, selected: p.lang === v }, n)));
+  const lang = h("select", { class: "input", "aria-label": "Translation" }, [["en", "English (Saheeh International)"], ["both", "English + বাংলা"], ["bn", "বাংলা"]].map(([v, n]) => h("option", { value: v, selected: p.lang === v }, n)));
   page.append(h("div", { class: "box", id: "prayer" }, h("h3", null, "Prayer times & Quran"),
     h("p", null, "For the Today card. Times from Aladhan; verses from alquran.cloud; hadith from An-Nawawi's Forty and Hadith Qudsi."),
     h("p", { class: "note", style: { margin: "0 0 10px" } }, p.auto ? "City from your internet connection. Type your own city to change it." : "Using the city you set."),
@@ -780,7 +898,7 @@ async function renderSettings(focusAbout) {
     h("button", { class: "btn primary small", onclick: () => {
       const cv = country.value.trim();
       // Typing a city means the reader wants that city, not the device's position.
-      store.set("bp.prayer", { lat: null, lon: null, tz: "", city: city.value.trim() || "Dhaka", country: cv === regionName(p.country) ? p.country : cv || "Bangladesh", method: +method.value, school: +school.value, lang: lang.value, auto: false });
+      store.set("bp.prayer", { lat: null, lon: null, tz: "", city: city.value.trim() || "Dhaka", country: cv === regionName(p.country) ? p.country : cv || "Bangladesh", method: +method.value, school: +school.value, lang: lang.value, langSet: true, auto: false });
       S.views.clear(); paintSide(); toast("Saved");
     } }, "Save")));
 
@@ -803,14 +921,14 @@ async function renderSettings(focusAbout) {
     const pg = h("div", { class: "page" }, h("h1", null, "About Breakpad"),
       h("p", { class: "sub" }, "A calm, free news reader. Only what truly matters, ranked by importance — never by likes or views. No accounts, no ads, no tracking."),
       about,
-      h("p", { class: "foot-links" }, h("a", { href: "/settings" }, "Settings"), h("a", { href: "/topic/world" }, "World news"), h("a", { href: "/sitemap.xml" }, "Sitemap"), h("a", { href: "https://github.com/ImanAura/breakpad-muslim-media", target: "_blank", rel: "noopener" }, "Source code")));
+      h("p", { class: "foot-links" }, h("a", { href: "/settings" }, "Settings"), h("a", { href: "/topic/world" }, "World news"), h("a", { href: "/sitemap.xml" }, "Sitemap"), h("a", { href: "https://github.com/ImanAura/breakpad-muslim-media", target: "_blank", rel: "noopener" }, "Source code"), h("a", { href: "/gift" }, "Gift some BTC")));
     about.querySelector("details").open = true;
     view.replaceChildren(pg);
   }
   else page.append(about,
     h("div", { class: "box" }, h("h3", null, "Your data"), h("p", null, `${S.saved.length} saved stories, ${S.hidden.size} hidden, ${S.prefs.mute.length + S.prefs.words.length} mutes — all on this device.`),
       h("button", { class: "btn small", onclick: () => { if (confirm("Clear saved stories, mutes and settings on this device?")) { localStorage.clear(); location.href = "/"; } } }, "Clear this device")),
-    h("p", { class: "foot-links" }, h("a", { href: "/about" }, "About"), h("a", { href: "/sitemap.xml" }, "Sitemap"), "Breakpad · no ads, no tracking"));
+    h("p", { class: "foot-links" }, h("a", { href: "/about" }, "About"), h("a", { href: "/gift" }, "Gift some BTC"), h("a", { href: "/sitemap.xml" }, "Sitemap"), "Breakpad · no ads, no tracking"));
   if (!focusAbout) view.replaceChildren(page);
   api("/status").then((d) => {
     const all = Object.values(d.sources).flat();

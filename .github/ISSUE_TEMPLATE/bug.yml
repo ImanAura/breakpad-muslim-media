@@ -1,0 +1,35 @@
+name: Bug report
+description: Something in Breakpad does not work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: How do you run Breakpad?
+      options:
+        - Double-click starter (Windows)
+        - Double-click starter (macOS)
+        - Starter script (Linux)
+        - From a terminal with uv
+        - Docker
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: e.g. Chrome on Windows 11, Safari on iPhone
+  - type: textarea
+    id: log
+    attributes:
+      label: Messages from the Breakpad window (optional)
+      description: Copy the last lines from the window where Breakpad runs. Remove any API keys first.
+      render: text
